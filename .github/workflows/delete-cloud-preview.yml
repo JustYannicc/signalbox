@@ -1,9 +1,12 @@
 # Deletes preview resources even when the deploy workflow's path filter no
 # longer matches a pull request at close time.
+#
+# pull_request_target runs this file from main, the only ref the environment
+# `cloud-preview` accepts. Never check out or run the pull request's code here.
 name: Delete Signalbox Cloud preview
 
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
 
 permissions:

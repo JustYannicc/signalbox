@@ -32,6 +32,27 @@ NodeTest.test("the deploy workflow keeps PR scripts guarded or on trusted main",
   NodeAssert.doesNotThrow(() => assertDeployWorkflowPolicy(currentDeployWorkflow()));
 });
 
+NodeTest.test("the preview job is audited as one that runs a PR's code", () => {
+  const unguarded = currentDeployWorkflow().replace(
+    "if [[ -f infra/release-event.ts ]]; then",
+    "if true; then",
+  );
+  NodeAssert.throws(
+    () => assertDeployWorkflowPolicy(unguarded),
+    /deploy_preview.*PR-head script apps\/cloud\/infra\/release-event\.ts/,
+  );
+});
+
+NodeTest.test("no pull request starts a cloud deploy, and a preview never deploys production", () => {
+  const source = currentDeployWorkflow();
+  NodeAssert.doesNotMatch(source, /^  pull_request(?:_target)?:/m);
+  NodeAssert.doesNotMatch(source, /github\.event\.pull_request/);
+  NodeAssert.match(
+    source,
+    /deploy_production:\n    name: .*\n    if: github\.ref == 'refs\/heads\/main' && !inputs\.dry_run && !inputs\.pr_number\n/,
+  );
+});
+
 NodeTest.test("an unguarded Node script from the PR checkout fails", () => {
   const workflow = fixture(`      - name: Release event
         working-directory: apps/cloud

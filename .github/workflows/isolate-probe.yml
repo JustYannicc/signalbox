@@ -1,12 +1,12 @@
 # Measures V8 and Durable Object limits against an isolated Alchemy probe.
 name: Isolate limits probe
 
-# By hand only: both jobs deploy with a Cloudflare key, so a pull request must not start them.
+# By hand from main only: both jobs deploy with a Cloudflare key, which no branch may use.
 on:
   workflow_dispatch:
     inputs:
       probe:
-        description: The pristine R4 control on main, or this branch's own probe
+        description: The pristine R4 control, or main's own probe
         required: true
         type: choice
         default: pristine-r4-profile
@@ -32,6 +32,7 @@ jobs:
   isolate-probe:
     if: >-
       inputs.probe == 'isolate-probe' &&
+      github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -7,9 +7,9 @@
 #   and after every production deploy of a push that changes the Runner
 #   (deploy-cloud.yml calls this once the cloud is live).
 # - stable: every `vX.Y.Z` tag, as `X.Y.Z` and `stable`.
-# - pr-<number>: a pull request's preview (deploy-cloud.yml calls this before it
-#   deploys), so its boat machines run the pull request's Runner. Deleted with
-#   the preview (.github/scripts/runner-pr-images.sh).
+# - pr-<number>: only when called with `pr_number`, which nothing does now that
+#   previews start by hand; they run `nightly`. Leftovers are deleted with the
+#   preview (.github/scripts/runner-pr-images.sh).
 # - Other pull requests that change the Runner build the image without publishing it.
 name: Runner image
 
@@ -80,7 +80,7 @@ env:
 jobs:
   image:
     name: Build Runner image
-    # A pull request with a preview builds and publishes through deploy-cloud.yml's call instead.
+    # Not for JustYannicc's own pull requests: this job can write packages, and it runs their code.
     if: >-
       github.event_name != 'pull_request' ||
       inputs.pr_number != '' ||

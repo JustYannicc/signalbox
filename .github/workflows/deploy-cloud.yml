@@ -6,11 +6,12 @@
 #   ModelGateway at gateway.signalbox.run. A push that changes the Runner then
 #   publishes it as the Runner image's `nightly`, which production's boat
 #   machines run.
-# - Pull requests from JustYannicc deploy the `pr-<number>` stage at
-#   preview-<number>.signalbox.run. The gateway and trace receiver use paths
-#   on that app origin; production keeps its own Worker domains. Preview
-#   resources are destroyed when the pull request closes. They also plan
-#   production, to show what merging would do.
+# - A manual run from main with `pr_number` deploys that pull request's code as
+#   the `pr-<number>` stage at preview-<number>.signalbox.run. A pull request
+#   never starts one: the preview runs its code with the keys of `cloud-preview`.
+#   The gateway and trace receiver use paths on that app origin; production keeps
+#   its own Worker domains. Preview resources are destroyed when the pull request
+#   closes. It also plans production, to show what merging would do.
 #
 # Every deploy plans first and stops if the plan replaces, deletes, orphans or
 # unbinds anything (apps/cloud/infra/plan.sh). Plans are in the job summary.
@@ -20,7 +21,7 @@ on:
   push:
     branches:
       - main
-    paths: &cloud-paths
+    paths:
       - apps/cloud/**
       - apps/web/**
       - packages/account/**
@@ -29,8 +30,8 @@ on:
       - packages/client-runtime/**
       - packages/contracts/**
       - packages/shared/**
-      # Light machines run the Runner built with the Worker, and a preview's
-      # boat machines its own image (runner-image.yml has the same paths).
+      # Light machines run the Runner built with the Worker (runner-image.yml
+      # has the same paths).
       - apps/server/src/signalbox/runner/**
       - apps/server/src/preview/**
       - apps/server/src/orchestration-v2/Adapters/**
@@ -52,12 +53,14 @@ on:
       - "!**/*.test.ts"
       - "!**/*.test.tsx"
       - "!**/*.md"
-  pull_request:
-    types: [opened, synchronize, reopened, closed]
-    paths: *cloud-paths
-  # Redeploys main, e.g. after rotating a secret.
+  # Redeploys main, e.g. after rotating a secret, or deploys one preview.
   workflow_dispatch:
     inputs:
+      pr_number:
+        description: "Deploy this open pull request's preview instead of production (run from main)"
+        required: false
+        default: ""
+        type: string
       dry_run:
         description: "Deploy nothing: decide whether this ref changes the Runner (against main) and build its image without publishing"
         required: false
@@ -72,11 +75,11 @@ on:
 permissions:
   contents: read
 
-# Cancel the whole old PR pipeline, including work before the deploy job.
+# A newer preview run replaces an older one of the same pull request.
 # Production keeps its job lock and must finish an in-progress deployment.
 concurrency:
-  group: cloud-pr-run-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: cloud-run-${{ inputs.pr_number || github.run_id }}
+  cancel-in-progress: ${{ inputs.pr_number != '' }}
 
 env:
   ALCHEMY_TELEMETRY_DISABLED: "1"
@@ -84,7 +87,7 @@ env:
 jobs:
   deploy_production:
     name: Deploy production cloud
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !inputs.dry_run
+    if: github.ref == 'refs/heads/main' && !inputs.dry_run && !inputs.pr_number
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -197,21 +200,16 @@ jobs:
         working-directory: apps/cloud
         run: SIGNALBOX_STAGE="$STAGE" node infra/release-event.ts
 
-  # Whether the pull request or push changes what boat machines run (the
-  # paths runner-image.yml builds on). Then a preview runs its own Runner
-  # image, and main publishes `nightly` once production deploys.
+  # Whether the push changes what boat machines run (the paths
+  # runner-image.yml builds on). Then main publishes `nightly` once production
+  # deploys.
   runner_changes:
     name: Runner changes
-    if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.action != 'closed' &&
-      github.event.pull_request.user.login == 'JustYannicc' &&
-      github.event.pull_request.head.repo.full_name == github.repository)
+    if: "!inputs.pr_number"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
     outputs:
       changed: ${{ steps.files.outputs.changed }}
     steps:
@@ -219,41 +217,30 @@ jobs:
         id: files
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           MAIN: ${{ github.event.repository.default_branch }}
           BASE: ${{ inputs.base }}
         run: |
           # A file renamed out of a Runner path changes the Runner too.
           row='.filename, (.previous_filename // empty)'
-          if [[ "$EVENT" == "pull_request" ]]; then
-            # The files endpoint stops at 3000 files: a list shorter than the
-            # pull request's count builds the image to be safe.
-            expected="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.changed_files')"
-            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq ".[] | $row")"
-            listed="$(grep -c . <<< "$files" || true)"
-            complete="$([[ "$listed" -ge "$expected" ]] && echo true || echo false)"
+          # main compares with the commit `nightly` was built from, so a
+          # build that failed or a run a newer push replaced is caught up by
+          # the next push. Another ref (a dry run) compares with main or
+          # the `base` it names.
+          if [[ "$GITHUB_REF" == "refs/heads/$MAIN" ]]; then
+            # runner-image.yml's IMAGE.
+            base="$(docker buildx imagetools inspect ghcr.io/justyannicc/signalbox-runner:nightly \
+              --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}' || true)"
           else
-            # main compares with the commit `nightly` was built from, so a
-            # build that failed or a run a newer push replaced is caught up by
-            # the next push. Another ref (a dry run) compares with main or
-            # the `base` it names.
-            if [[ "$GITHUB_REF" == "refs/heads/$MAIN" ]]; then
-              # runner-image.yml's IMAGE.
-              base="$(docker buildx imagetools inspect ghcr.io/justyannicc/signalbox-runner:nightly \
-                --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}' || true)"
-            else
-              base="${BASE:-$MAIN}"
-            fi
-            echo "Compared with ${base:-nothing}." >> "$GITHUB_STEP_SUMMARY"
-            # The compare endpoint lists at most 300 files, and a base it
-            # can't find lists none: both build the image to be safe.
-            complete=false
-            listed=0
-            if [[ -n "$base" ]] && files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" --jq ".files[]? | $row")"; then
-              listed="$(grep -c . <<< "$files" || true)"
-              if [[ "$listed" -lt 300 ]]; then complete=true; fi
-            fi
+            base="${BASE:-$MAIN}"
+          fi
+          echo "Compared with ${base:-nothing}." >> "$GITHUB_STEP_SUMMARY"
+          # The compare endpoint lists at most 300 files, and a base it
+          # can't find lists none: both build the image to be safe.
+          complete=false
+          listed=0
+          if [[ -n "$base" ]] && files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" --jq ".files[]? | $row")"; then
+            listed="$(grep -c . <<< "$files" || true)"
+            if [[ "$listed" -lt 300 ]]; then complete=true; fi
           fi
           echo "Listed $listed changed files, complete: $complete." >> "$GITHUB_STEP_SUMMARY"
           # runner-image.yml's paths, without what never ships.
@@ -265,20 +252,6 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # Published as ghcr.io/justyannicc/signalbox-runner:pr-<number> before the
-  # preview deploys, so its first boat machine can pull it.
-  runner_image:
-    name: Runner image
-    needs: runner_changes
-    if: github.event_name == 'pull_request' && needs.runner_changes.outputs.changed == 'true'
-    permissions:
-      actions: read
-      contents: write
-      packages: write
-    uses: ./.github/workflows/runner-image.yml
-    with:
-      pr_number: ${{ format('{0}', github.event.pull_request.number) }}
-
   # main's Runner as `nightly`, which production's boat machines pull at their
   # next wake. Only after the cloud deploys: the Worker's light machines and
   # every thread object are already on this commit, and a deploy that fails
@@ -288,7 +261,6 @@ jobs:
     needs: [runner_changes, deploy_production]
     if: >-
       !cancelled() &&
-      github.event_name != 'pull_request' &&
       needs.runner_changes.outputs.changed == 'true' &&
       (needs.deploy_production.result == 'success' ||
       (inputs.dry_run && needs.deploy_production.result == 'skipped'))
@@ -338,30 +310,32 @@ jobs:
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$GITHUB_SHA didn't publish either: $RUN_URL"
           fi
 
-  # Same-repository pull requests opened by JustYannicc (including agents
-  # working under that account). Forks never get a preview or the secrets.
+  # By hand from main only, for an open same-repository pull request opened by
+  # JustYannicc. This job runs that pull request's code with the environment's
+  # secrets, so read the pull request before starting it.
   deploy_preview:
     name: Deploy preview cloud
-    needs: [runner_changes, runner_image]
-    # Without a Runner change the image job skips, and the preview runs `nightly`.
     if: >-
-      !cancelled() &&
-      github.event_name == 'pull_request' &&
-      needs.runner_changes.result == 'success' &&
-      (needs.runner_image.result == 'success' || needs.runner_image.result == 'skipped')
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.pr_number != '' &&
+      !inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
-      group: cloud-preview-${{ github.event.pull_request.number }}
+      group: cloud-preview-${{ inputs.pr_number }}
       cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
     environment:
       name: cloud-preview
-      url: https://preview-${{ github.event.pull_request.number }}.signalbox.run
+      url: https://preview-${{ inputs.pr_number }}.signalbox.run
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      STAGE: pr-${{ github.event.pull_request.number }}
+      PR_NUMBER: ${{ inputs.pr_number }}
+      STAGE: pr-${{ inputs.pr_number }}
       E2E_SIGN_IN_SECRET: ${{ secrets.E2E_SIGN_IN_SECRET }}
       E2E_WORKOS_CLIENT_ID: ${{ secrets.E2E_WORKOS_CLIENT_ID }}
       E2E_WORKOS_API_KEY: ${{ secrets.E2E_WORKOS_API_KEY }}
@@ -384,15 +358,12 @@ jobs:
       EXECUTOR_LOGIN_SERVICE_URL: ${{ vars.EXECUTOR_LOGIN_SERVICE_URL }}
       EXECUTOR_LOGIN_SERVICE_TOKEN: ${{ secrets.EXECUTOR_LOGIN_SERVICE_TOKEN }}
       EXECUTOR_TOKEN_RETIRING_PUBLIC_JWKS: ${{ vars.EXECUTOR_TOKEN_RETIRING_PUBLIC_JWKS }}
-      # The pull request's own Runner on boat machines, when it changes the Runner.
-      RUNNER_IMAGE: ${{ needs.runner_image.outputs.image }}
       # Optional: pushes to phones (docs/operations/cloud.md, "Push notifications").
       APNS_TEAM_ID: ${{ vars.APNS_TEAM_ID }}
       APNS_KEY_ID: ${{ vars.APNS_KEY_ID }}
       APNS_PRIVATE_KEY: ${{ secrets.APNS_PRIVATE_KEY }}
       FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
-      # Optional: where wide events and Worker traces go (apps/cloud/evlog.config.ts), tagged with the PR's head.
-      APP_VERSION: ${{ github.event.pull_request.head.sha }}
+      # Optional: where wide events and Worker traces go (apps/cloud/evlog.config.ts).
       SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
       POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
@@ -401,18 +372,42 @@ jobs:
       T3CODE_TELEMETRY_ENABLED: ${{ vars.T3CODE_TELEMETRY_ENABLED }}
       SIGNALBOX_DO_STORAGE_ALERT_PERCENT: ${{ vars.SIGNALBOX_DO_STORAGE_ALERT_PERCENT }}
     steps:
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::pr_number must be a pull request's number."
+            exit 1
+          fi
+          pull="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" \
+            '.state == "open" and .user.login == "JustYannicc" and .head.repo.full_name == $repo' <<< "$pull" > /dev/null; then
+            echo "::error::Only an open pull request from JustYannicc in this repository gets a preview."
+            exit 1
+          fi
+          head_sha="$(jq -er '.head.sha' <<< "$pull")"
+          {
+            echo "head_sha=$head_sha"
+            echo "base_sha=$(jq -er '.base.sha' <<< "$pull")"
+          } >> "$GITHUB_OUTPUT"
+          # Tags wide events and traces with the pull request's head.
+          echo "APP_VERSION=$head_sha" >> "$GITHUB_ENV"
+          echo "Previewing #$PR_NUMBER at $head_sha. Boat machines run \`nightly\`, not this pull request's Runner." >> "$GITHUB_STEP_SUMMARY"
+
       # Sparse checkout implicitly uses blob:none. A later merge can then need
       # blobs through a PR merge ref GitHub has already replaced (#842).
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ steps.pr.outputs.head_sha }}
           fetch-depth: 0
-      # Recreate the merge-ref tree for previews and their Runner image, using
-      # durable commits instead of GitHub's replaceable synthetic merge commit.
+      # Recreate the merge-ref tree for previews, using durable commits instead of
+      # GitHub's replaceable synthetic merge commit.
       - name: Merge the PR base for the preview
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_SHA: ${{ steps.pr.outputs.base_sha }}
         run: |
           if ! git fetch --no-tags origin "$PR_BASE_SHA"; then
             echo "::error title=Fetch PR base::Couldn't fetch the pinned PR base for the preview."
@@ -426,13 +421,6 @@ jobs:
       - *setup
       - *build
       - *bundle_runner
-
-      - name: Load Runner machine inventory
-        if: needs.runner_image.result == 'success'
-        uses: actions/download-artifact@v7
-        with:
-          name: ${{ needs.runner_image.outputs.machine_file_inventory }}
-          path: apps/cloud/infra/kernelPrograms/machine-files/build
 
       # Each preview signs its own sessions: stable across its redeploys, and
       # never accepted by production or another preview.
@@ -465,8 +453,10 @@ jobs:
             /apps/cloud/infra/stage.ts
           sparse-checkout-cone-mode: false
 
+      # Closing the pull request marked its links closed; this run can't tell
+      # whether it was reopened since, so it always clears the mark.
       - name: Reopen production preview links
-        if: github.event.action == 'reopened'
+        continue-on-error: true
         run: bash .trusted-main/.github/scripts/call-preview-cleanup.sh activate "$PR_NUMBER"
 
       - name: Plan preview

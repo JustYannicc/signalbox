@@ -22,7 +22,12 @@ function checkoutInputs(step) {
 }
 
 function isPullRequestHead(ref) {
-  return typeof ref === "string" && ref.trim() === "${{ github.event.pull_request.head.sha }}";
+  return (
+    typeof ref === "string" &&
+    ["${{ github.event.pull_request.head.sha }}", "${{ steps.pr.outputs.head_sha }}"].includes(
+      ref.trim(),
+    )
+  );
 }
 
 function isDefaultBranch(ref) {
