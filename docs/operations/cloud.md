@@ -475,7 +475,7 @@ container archive from that good commit. It retains current holds and adds an
 open-ended hold starting at the bad version, with the reason and evidence links.
 Submit that manifest on `automation/cliproxyapi-update`, link the reproduction,
 good-release evidence and upstream issue in the PR, and let the same smoke,
-preview and CI gates check the rollback. The normal main deployment rebuilds the
+smoke test and CI gates check the rollback. The normal main deployment rebuilds the
 image after merge. Rollback restores the executable; it does not roll back config
 or auth files persisted in a pool or self-hosted account hub. Treat any release
 that may have migrated those files as a data

@@ -190,7 +190,7 @@ jobs:
 
           Merge this PR by hand once the container smoke test and all repository checks pass. The scheduled updater verifies every pinned asset against upstream's release metadata and checksums.txt.
 
-          The final hold recheck leaves a seconds-long race; if a held pin merges, the next release-sync check automatically prepares an evidenced rollback through the same smoke, deploy and CI gates.
+          The final hold recheck leaves a seconds-long race; if a held pin merges, the next release-sync check automatically prepares an evidenced rollback through the same smoke and CI gates.
 
           Upstream release notes: https://github.com/router-for-me/CLIProxyAPI/releases/tag/$TAG
           EOF
