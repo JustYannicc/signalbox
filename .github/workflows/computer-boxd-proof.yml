@@ -30,6 +30,8 @@ jobs:
       github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    # Runs a candidate commit's code: it must not write the caches main restores.
+    cache-mode: read
     environment:
       name: cloud-preview
     concurrency:

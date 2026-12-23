@@ -1,7 +1,9 @@
 import * as NodeAssert from "node:assert/strict";
 import * as NodeTest from "node:test";
 
-import { assertDeployWorkflowPolicy, currentDeployWorkflow } from "./deploy-workflow-policy.mjs";
+import { parseDocument } from "yaml";
+
+import { assertDeployWorkflowPolicy, currentWorkflow } from "./deploy-workflow-policy.mjs";
 import { findFileScriptCalls, maskShellComments } from "./deploy-workflow-shell.mjs";
 
 const prCheckout = `      - uses: actions/checkout@v6
@@ -29,11 +31,12 @@ ${prCheckout}${steps}`;
 }
 
 NodeTest.test("the deploy workflow keeps PR scripts guarded or on trusted main", () => {
-  NodeAssert.doesNotThrow(() => assertDeployWorkflowPolicy(currentDeployWorkflow()));
+  for (const name of ["deploy-cloud.yml", "cloud-preview.yml"])
+    NodeAssert.doesNotThrow(() => assertDeployWorkflowPolicy(currentWorkflow(name)), name);
 });
 
 NodeTest.test("the preview job is audited as one that runs a PR's code", () => {
-  const unguarded = currentDeployWorkflow().replace(
+  const unguarded = currentWorkflow("cloud-preview.yml").replace(
     "if [[ -f infra/release-event.ts ]]; then",
     "if true; then",
   );
@@ -43,14 +46,22 @@ NodeTest.test("the preview job is audited as one that runs a PR's code", () => {
   );
 });
 
-NodeTest.test("no pull request starts a cloud deploy, and a preview never deploys production", () => {
-  const source = currentDeployWorkflow();
-  NodeAssert.doesNotMatch(source, /^  pull_request(?:_target)?:/m);
-  NodeAssert.doesNotMatch(source, /github\.event\.pull_request/);
-  NodeAssert.match(
-    source,
-    /deploy_production:\n    name: .*\n    if: github\.ref == 'refs\/heads\/main' && !inputs\.dry_run && !inputs\.pr_number\n/,
-  );
+NodeTest.test("no pull request starts a workflow that holds the cloud's keys", () => {
+  for (const name of ["deploy-cloud.yml", "cloud-preview.yml", "delete-cloud-preview.yml"]) {
+    const { on } = parseDocument(currentWorkflow(name)).toJS();
+    NodeAssert.deepEqual(
+      Object.keys(on).filter((event) => event !== "push" && event !== "workflow_dispatch"),
+      [],
+      name,
+    );
+  }
+});
+
+NodeTest.test("a preview runs from main and can't write main's caches", () => {
+  const { jobs } = parseDocument(currentWorkflow("cloud-preview.yml")).toJS();
+  NodeAssert.equal(jobs.pull_request.if, "github.ref == 'refs/heads/main'");
+  NodeAssert.equal(jobs.deploy_preview.needs, "pull_request");
+  NodeAssert.equal(jobs.deploy_preview["cache-mode"], "read");
 });
 
 NodeTest.test("an unguarded Node script from the PR checkout fails", () => {

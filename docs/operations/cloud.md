@@ -349,7 +349,7 @@ that the next publish closes. Run it by hand to publish one now. To see what a
 branch would do, dispatch `deploy-cloud.yml` on it with `dry_run`: it decides
 against `main` (or the ref in `base`) and builds without deploying or publishing. A preview's
 boat machines run `nightly`, not the pull request's Runner. `pr-<number>` images
-from earlier previews are deleted when their pull request closes, and by the
+from earlier previews are deleted with the preview or by the
 weekly preview sweep (`.github/scripts/runner-pr-images.sh`).
 
 Machines pull the image anonymously, so the package must be public: after its
@@ -434,7 +434,7 @@ start on a pull request. A failed check, checksum, or missing
 asset keeps the release from merging and opens or updates one issue labelled
 `cli-proxyapi-update-needs-hand`. The next clean sync or green release PR closes
 that issue. The updater uses the existing `UPSTREAM_SYNC_TOKEN`, so GitHub runs
-the PR checks and preview as `JustYannicc`.
+the PR checks as `JustYannicc`.
 
 The managed-pool image builds the pinned source commit and applies two checked-in
 patches. CLIProxyAPI#6715 adds Codex device login. The local Claude patch carries
@@ -989,15 +989,14 @@ deploys one stage of it (`apps/cloud/infra/stage.ts`):
 - **Production:** every push to `main` that touches the cloud or what it serves,
   and manual runs from `main`, deploy the `production` stage at
   `app.signalbox.run`.
-- **Previews:** `gh workflow run deploy-cloud.yml --ref main -f pr_number=<number>`
+- **Previews:** `gh workflow run cloud-preview.yml --ref main -f pr_number=<number>`
   deploys an open same-repository pull request by `JustYannicc` as the
   `pr-<number>` stage at `preview-<number>.signalbox.run`. No pull request starts
   one by itself: a preview runs its code with the environment's secrets, so read
   it first. Run it again after a push. Each preview is its
   own Worker (`signalbox-cloud-pr-<number>`) with its own Durable Objects, so it
-  never shares users or sessions with production. Closing the pull request
-  destroys the stage. The same run plans the `production` stage, so the pull
-  request shows what merging it would do to production.
+  never shares users or sessions with production. The same run plans the
+  `production` stage, so its summary shows what merging it would do to production.
 
 Every deploy plans first (`alchemy deploy --dry-run`, in the job summary) and
 stops if the plan would replace, delete, orphan or unbind anything
@@ -1015,11 +1014,13 @@ Roll back a bad deploy of an Alchemy-managed Worker with `wrangler rollback`
 to an earlier version, never by reverting the merge: a revert deploys again
 and replays the legacy migration tags.
 
-Closing a pull request also deletes its R2 prefix and removes its pool links
-from production. The close workflow destroys the preview's stage first (and
-deletes any Worker or container a wrangler-era preview left), then asks
-production for the rest; if production's cleanup
-route fails, the job goes red and the weekly sweep retries. Reopening a pull
+Closing a pull request deletes nothing by itself. Delete a closed one's preview
+with `gh workflow run delete-cloud-preview.yml --ref main -f pr_number=<number>`,
+or leave it to the weekly sweep. Both destroy the preview's stage first (and
+delete any Worker or container a wrangler-era preview left), then ask production
+to delete its R2 prefix and pool links; if production's cleanup route fails, the
+job goes red. To destroy the stage of a pull request that is still open, use
+`destroy-cloud-stage.yml`. Reopening a pull
 request and deploying its preview again clears its closed-link marker.
 
 Production finds a preview's links through a registry that pools record into

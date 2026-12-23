@@ -1,55 +1,28 @@
-# Deletes preview resources even when the deploy workflow's path filter no
-# longer matches a pull request at close time.
-#
-# pull_request_target runs this file from main, the only ref the environment
-# `cloud-preview` accepts. Never check out or run the pull request's code here.
+# Deletes a closed pull request's preview, by hand from main. The weekly sweep
+# (sweep-cloud-previews.yml) finds the ones nobody deleted. A pull request can't
+# start this: the environment `cloud-preview` only accepts main.
 name: Delete Signalbox Cloud preview
 
 on:
-  pull_request_target:
-    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Number of the closed pull request whose preview to delete"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  stop_preview_deploys:
-    name: Stop preview deploys
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: read
-      pull-requests: read
-      actions: write
-    env:
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-    steps:
-      - name: Checkout trusted cancellation
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          sparse-checkout: .github/scripts
-
-      # An old Runner build can enter the deploy lock and cancel its current job.
-      # Stop the whole pipeline before cleanup enters that lock.
-      - name: Stop this PR's preview deploys
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const cancelPreviewDeploys = require('./.github/scripts/cancel-preview-deploys.cjs');
-            await cancelPreviewDeploys({ github, context, core, prNumber: process.env.PR_NUMBER });
-
   delete_preview:
     name: Delete preview cloud
-    needs: stop_preview_deploys
-    # Runs even when stopping deploys fails: a stuck stop must not leave the
-    # preview running. Its own concurrency group still cancels a live deploy job.
-    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: cloud-preview-${{ github.event.pull_request.number }}
+      # Cancels a preview deploy that is still running.
+      group: cloud-preview-${{ inputs.pr_number }}
       cancel-in-progress: true
     environment:
       name: cloud-preview
@@ -62,8 +35,15 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       GH_TOKEN: ${{ github.token }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_NUMBER: ${{ inputs.pr_number }}
     steps:
+      - name: Check the number
+        run: |
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::pr_number must be a pull request's number."
+            exit 1
+          fi
+
       # Only main's code runs here: no PR code ever sees the token in this job.
       - name: Checkout trusted cleanup
         uses: actions/checkout@v6
