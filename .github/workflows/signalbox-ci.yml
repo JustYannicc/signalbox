@@ -646,15 +646,13 @@ jobs:
             scripts/personal-data
             scripts/boundaries
 
-      # HEAD moves to the commit under check while the files stay main's. The two lists are data the
-      # check reads, so a change can still add its own false positives to them.
+      # HEAD moves to the commit under check while the files stay main's. Only the allowlist, which is
+      # data, comes from the commit, so a change can still add its own false positives.
       - name: Point the check at this commit without checking it out
         run: |
           git fetch --no-tags --filter=blob:none origin "$GITHUB_SHA"
           git update-ref --no-deref HEAD "$GITHUB_SHA"
-          for list in scripts/personal-data/allowlist.txt scripts/boundaries/vendored-roots.json; do
-            git show "HEAD:$list" > "$list"
-          done
+          git show HEAD:scripts/personal-data/allowlist.txt > scripts/personal-data/allowlist.txt
 
       - name: Fetch upstream
         run: git fetch --no-tags --filter=blob:none https://github.com/pingdotgg/t3code main
