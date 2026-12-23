@@ -1,8 +1,11 @@
 const assert = require("node:assert/strict");
 const { readdirSync, readFileSync } = require("node:fs");
+const { createRequire } = require("node:module");
 const { join } = require("node:path");
 const { test } = require("node:test");
-const { parse } = require("yaml");
+
+// yaml is a dependency of the scripts package, not of the root.
+const { parse } = createRequire(join(__dirname, "../../scripts/package.json"))("yaml");
 
 const secret = /MACOS_SELF_SIGNED_P12/;
 
