@@ -342,7 +342,8 @@ jobs:
     name: Test Web
     needs: cloud_migrations
     if: ${{ !cancelled() && needs.cloud_migrations.outputs.test_web != 'false' }}
-    runs-on: ubuntu-latest
+    # Playwright 1.60 has no browser for the Ubuntu 26.04 that ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -392,7 +393,8 @@ jobs:
     name: Test Server ${{ matrix.shard }}
     needs: cloud_migrations
     if: ${{ !cancelled() && needs.cloud_migrations.outputs.test_server != 'false' }}
-    runs-on: ubuntu-latest
+    # Playwright 1.60 has no browser for the Ubuntu 26.04 that ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
