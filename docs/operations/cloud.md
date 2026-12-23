@@ -29,8 +29,9 @@ Each invocation claims its own random `isolate-probe-<hex>` stage, Worker and SQ
 Durable Object namespace. Owners can run concurrently without reserving a shared
 host. It deploys this checkout's prebuilt probe graph, so merge the capabilities
 your fixture needs first. Omit `--fixture` for the standard capability probe.
-The per-PR CI probe workflow uses this same wrapper with the existing
-`cloud-preview` credentials.
+The `isolate-probe` workflow uses this same wrapper with the existing
+`cloud-preview` credentials. Start it by hand on your branch; a pull request
+never starts it.
 
 The command logs the stage, keeps its fresh credential and endpoint in child
 process environments, measures, then destroys that exact Alchemy stage even

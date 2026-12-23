@@ -2,23 +2,11 @@
 name: Lunora sync probe
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - .github/workflows/sync-probe.yml
-      - apps/cloud/package.json
-      - apps/cloud/infra/syncBindings.ts
-      - apps/cloud/infra/syncBindings.test.ts
-      - apps/cloud/infra/syncProbe/**
-      - packages/sync/**
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - patches/alchemy@*.patch
-      - patches/@lunora__*.patch
+  # By hand only: the job deploys with a Cloudflare key, so a pull request must not start it.
+  workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: read
 
 env:
   ALCHEMY_TELEMETRY_DISABLED: "1"
@@ -26,18 +14,16 @@ env:
 
 jobs:
   sync-probe:
-    if: >-
-      github.event.pull_request.user.login == 'JustYannicc' &&
-      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment:
       name: cloud-preview
     concurrency:
-      group: sync-probe-pr-${{ github.event.pull_request.number }}
+      group: sync-probe-${{ github.ref }}
       cancel-in-progress: false
     env:
-      STAGE: pr-${{ github.event.pull_request.number }}
+      # The probe's stack only deploys pr-<number> stages; the run's id makes this one unique.
+      STAGE: pr-${{ github.run_id }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:

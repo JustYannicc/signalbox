@@ -634,14 +634,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout
+      # The check holds a secret, so its code comes from main. The commit under check is only read.
+      - name: Checkout main's copy of the check
         uses: actions/checkout@v6
         with:
+          ref: main
+          persist-credentials: false
           fetch-depth: 0
           filter: blob:none
           sparse-checkout: |
             scripts/personal-data
             scripts/boundaries
+
+      # HEAD moves to the commit under check while the files stay main's. The two lists are data the
+      # check reads, so a change can still add its own false positives to them.
+      - name: Point the check at this commit without checking it out
+        run: |
+          git fetch --no-tags --filter=blob:none origin "$GITHUB_SHA"
+          git update-ref --no-deref HEAD "$GITHUB_SHA"
+          for list in scripts/personal-data/allowlist.txt scripts/boundaries/vendored-roots.json; do
+            git show "HEAD:$list" > "$list"
+          done
 
       - name: Fetch upstream
         run: git fetch --no-tags --filter=blob:none https://github.com/pingdotgg/t3code main
