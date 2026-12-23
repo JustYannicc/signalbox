@@ -37,11 +37,11 @@ identifier "com.justyannicc.signalbox" and certificate leaf = H"…"
 iOS ships through TestFlight internal testing, which needs the paid Apple
 Developer Program but no App Review. The `apple` section enrolls, then stores:
 
-| Value                                                   | Where           | Used for                                                                  |
-| ------------------------------------------------------- | --------------- | ------------------------------------------------------------------------- |
+| Value                                                   | Where                                | Used for                                                                  |
+| ------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------- |
 | `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | GitHub environment `desktop-signing` | App Store Connect API (Admin): bundle ids, signing, testers, notarization |
-| `APNS_PRIVATE_KEY`, `APNS_KEY_ID`                       | GitHub secrets  | Push delivery, with `APPLE_TEAM_ID`                                       |
-| `APPLE_TEAM_ID`                                         | GitHub variable | `appleTeamId` in `apps/mobile/app.config.ts`, APNs team                   |
+| `APNS_PRIVATE_KEY`, `APNS_KEY_ID`                       | GitHub secrets                       | Push delivery, with `APPLE_TEAM_ID`                                       |
+| `APPLE_TEAM_ID`                                         | GitHub variable                      | `appleTeamId` in `apps/mobile/app.config.ts`, APNs team                   |
 
 It also has the owner create the App ID and the App Store Connect app record:
 Apple's API can't create app records, and the record needs the bundle id first.
