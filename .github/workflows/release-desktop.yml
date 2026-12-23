@@ -74,7 +74,7 @@ on:
         required: true
         type: string
       # Whether a `relay-client-tracing-config` artifact from the production
-      # relay state is expected. PR previews carry no tracing config.
+      # relay state is expected. Set it to false for a build without one.
       relay_client_tracing:
         required: false
         default: true
@@ -100,6 +100,8 @@ permissions:
 jobs:
   build:
     name: Build ${{ inputs.label }}
+    # Holds the signing keys. Only main may use it.
+    environment: desktop-signing
     runs-on: ${{ inputs.runner }}
     # Windows waits for the Linux CLI archive inside its own budget (see
     # "Wait for Linux CLI archive"), so it gets that wait on top of the usual 30.
