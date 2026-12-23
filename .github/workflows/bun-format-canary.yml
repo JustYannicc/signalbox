@@ -1,13 +1,7 @@
 name: Bun standalone format canary
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - scripts/claude-bunfs/**
-      - apps/cloud/infra/isolateProbe/**
-      - .github/workflows/bun-format-canary.yml
-      - pnpm-lock.yaml
+  # Never on a pull request: the job deploys with a Cloudflare key.
   schedule:
     - cron: "23 * * * *"
   workflow_dispatch:
@@ -23,16 +17,12 @@ env:
 
 jobs:
   format:
-    if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.user.login == 'JustYannicc' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment:
       name: cloud-preview
     concurrency:
-      group: bun-format-${{ github.event.pull_request.number || github.ref }}
+      group: bun-format-${{ github.ref }}
       cancel-in-progress: false
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

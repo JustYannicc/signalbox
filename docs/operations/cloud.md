@@ -29,8 +29,9 @@ Each invocation claims its own random `isolate-probe-<hex>` stage, Worker and SQ
 Durable Object namespace. Owners can run concurrently without reserving a shared
 host. It deploys this checkout's prebuilt probe graph, so merge the capabilities
 your fixture needs first. Omit `--fixture` for the standard capability probe.
-The per-PR CI probe workflow uses this same wrapper with the existing
-`cloud-preview` credentials.
+The `isolate-probe` workflow uses this same wrapper with the existing
+`cloud-preview` credentials. Start it by hand from `main` and pick the
+`isolate-probe` probe. For a branch, use the command above from its checkout.
 
 The command logs the stage, keeps its fresh credential and endpoint in child
 process environments, measures, then destroys that exact Alchemy stage even
@@ -346,12 +347,10 @@ publish pulls `nightly` back and checks it runs the pushed commit, and a failed
 deploy or build opens a "Production machines don't run main's Runner" issue
 that the next publish closes. Run it by hand to publish one now. To see what a
 branch would do, dispatch `deploy-cloud.yml` on it with `dry_run`: it decides
-against `main` (or the ref in `base`) and builds without deploying or publishing. A pull request that
-changes the Runner publishes `pr-<number>` before its preview deploys, and the
-preview's `RUNNER_IMAGE` points at it, so boat machines there run the pull
-request's Runner. Each push deletes the version it replaces, closing the pull
-request deletes the image, and the weekly preview sweep deletes leftovers
-(`.github/scripts/runner-pr-images.sh`).
+against `main` (or the ref in `base`) and builds without deploying or publishing. A preview's
+boat machines run `nightly`, not the pull request's Runner. `pr-<number>` images
+from earlier previews are deleted with the preview or by the
+weekly preview sweep (`.github/scripts/runner-pr-images.sh`).
 
 Machines pull the image anonymously, so the package must be public: after its
 first publish, set its visibility once under the package's settings on GitHub.
@@ -428,13 +427,14 @@ account-hub installer imports the same manifest for its official binary. The
 updater verifies each asset against the release metadata and `checksums.txt`,
 resolves the source commit from the release tag, then edits only this manifest.
 
-Each release gets one pull request with a link to the release notes. GitHub
-auto-merges it after the container smoke test, Cloud preview deploy, and all
-current checks pass on the same commit. A failed check, checksum, or missing
+Each release gets one pull request with a link to the release notes. Merge it by
+hand once the container smoke test and all current checks pass: auto-merge also
+waits for a Cloud preview deploy on the same commit, and previews no longer
+start on a pull request. A failed check, checksum, or missing
 asset keeps the release from merging and opens or updates one issue labelled
 `cli-proxyapi-update-needs-hand`. The next clean sync or green release PR closes
 that issue. The updater uses the existing `UPSTREAM_SYNC_TOKEN`, so GitHub runs
-the PR checks and preview as `JustYannicc`.
+the PR checks as `JustYannicc`.
 
 The managed-pool image builds the pinned source commit and applies two checked-in
 patches. CLIProxyAPI#6715 adds Codex device login. The local Claude patch carries
@@ -989,12 +989,14 @@ deploys one stage of it (`apps/cloud/infra/stage.ts`):
 - **Production:** every push to `main` that touches the cloud or what it serves,
   and manual runs from `main`, deploy the `production` stage at
   `app.signalbox.run`.
-- **Previews:** same-repository pull requests opened by `JustYannicc` deploy the
-  `pr-<number>` stage at `preview-<number>.signalbox.run`. Each preview is its
+- **Previews:** `gh workflow run cloud-preview.yml --ref main -f pr_number=<number>`
+  deploys an open same-repository pull request by `JustYannicc` as the
+  `pr-<number>` stage at `preview-<number>.signalbox.run`. No pull request starts
+  one by itself: a preview runs its code with the environment's secrets, so read
+  it first. Run it again after a push. Each preview is its
   own Worker (`signalbox-cloud-pr-<number>`) with its own Durable Objects, so it
-  never shares users or sessions with production. Closing the pull request
-  destroys the stage. The same run plans the `production` stage, so the pull
-  request shows what merging it would do to production.
+  never shares users or sessions with production. The same run plans the
+  `production` stage, so its summary shows what merging it would do to production.
 
 Every deploy plans first (`alchemy deploy --dry-run`, in the job summary) and
 stops if the plan would replace, delete, orphan or unbind anything
@@ -1012,12 +1014,14 @@ Roll back a bad deploy of an Alchemy-managed Worker with `wrangler rollback`
 to an earlier version, never by reverting the merge: a revert deploys again
 and replays the legacy migration tags.
 
-Closing a pull request also deletes its R2 prefix and removes its pool links
-from production. The close workflow destroys the preview's stage first (and
-deletes any Worker or container a wrangler-era preview left), then asks
-production for the rest; if production's cleanup
-route fails, the job goes red and the weekly sweep retries. Reopening a pull
-request clears its closed-link marker before deploying the preview again.
+Closing a pull request deletes nothing by itself. Delete a closed one's preview
+with `gh workflow run delete-cloud-preview.yml --ref main -f pr_number=<number>`,
+or leave it to the weekly sweep. Both destroy the preview's stage first (and
+delete any Worker or container a wrangler-era preview left), then ask production
+to delete its R2 prefix and pool links; if production's cleanup route fails, the
+job goes red. To destroy the stage of a pull request that is still open, use
+`destroy-cloud-stage.yml`. Reopening a pull
+request and deploying its preview again clears its closed-link marker.
 
 Production finds a preview's links through a registry that pools record into
 when they make or serve one. Links made before the registry existed aren't in
@@ -1026,7 +1030,7 @@ PoolObject to drop links for pull requests closed in the last 90 days; run it
 once, after the previews open when the registry landed have closed. Anything it
 misses expires within 90 days.
 
-Both read from a GitHub environment. `cloud-production` is limited to `main`;
+Both read from a GitHub environment, and both environments are limited to `main`.
 `cloud-preview` holds the same names, with `CLOUD_PREVIEW_SESSION_SECRET`, from
 which each preview derives its own session secret.
 
@@ -1140,8 +1144,8 @@ again. Objects asleep throughout a disable cannot observe it, so always use a
 fresh generation when re-enabling. Old objects remain available for investigation;
 switching back also requires replay and is not an instant rollback.
 
-For previews, set the variables in `cloud-preview` and use the PR's normal preview
-deploy. Those environment variables affect all subsequent preview deploys, so
+For previews, set the variables in `cloud-preview` and deploy the PR's preview
+again. Those environment variables affect all subsequent preview deploys, so
 restore their intended values afterwards. Never point a preview at production's
 namespace.
 
