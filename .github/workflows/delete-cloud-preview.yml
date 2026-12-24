@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 20
     concurrency:
       # Cancels a preview deploy that is still running.
-      group: cloud-preview-${{ inputs.pr_number }}
+      group: cloud-pr-${{ inputs.pr_number }}
       cancel-in-progress: true
     environment:
       name: cloud-preview

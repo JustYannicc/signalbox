@@ -63,8 +63,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
-      group: cloud-preview-${{ inputs.pr_number }}
-      cancel-in-progress: true
+      # Shared with delete-cloud-preview.yml and destroy-cloud-stage.yml. A deploy waits for them.
+      group: cloud-pr-${{ inputs.pr_number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
     # The pull request's code runs here, and this run belongs to main: without this
     # it could write the caches production deploys restore.
     cache-mode: read
@@ -113,6 +117,17 @@ jobs:
       T3CODE_TELEMETRY_ENABLED: ${{ vars.T3CODE_TELEMETRY_ENABLED }}
       SIGNALBOX_DO_STORAGE_ALERT_PERCENT: ${{ vars.SIGNALBOX_DO_STORAGE_ALERT_PERCENT }}
     steps:
+      # The first job's answer can be old: this job may have waited, or be a re-run.
+      - name: Check that the pull request is still open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .state)"
+          if [[ "$state" != "open" ]]; then
+            echo "::error::#$PR_NUMBER is $state, so it gets no preview."
+            exit 1
+          fi
+
       # Sparse checkout implicitly uses blob:none. A later merge can then need
       # blobs through a PR merge ref GitHub has already replaced (#842).
       - name: Checkout

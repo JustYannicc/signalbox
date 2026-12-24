@@ -62,6 +62,16 @@ NodeTest.test("a preview runs from main and can't write main's caches", () => {
   NodeAssert.equal(jobs.pull_request.if, "github.ref == 'refs/heads/main'");
   NodeAssert.equal(jobs.deploy_preview.needs, "pull_request");
   NodeAssert.equal(jobs.deploy_preview["cache-mode"], "read");
+  // A late or repeated deploy waits for a cleanup instead of cancelling it.
+  NodeAssert.deepEqual(jobs.deploy_preview.concurrency, {
+    group: "cloud-pr-${{ inputs.pr_number }}",
+    "cancel-in-progress": false,
+  });
+  const cleanup = parseDocument(currentWorkflow("delete-cloud-preview.yml")).toJS();
+  NodeAssert.equal(
+    cleanup.jobs.delete_preview.concurrency.group,
+    jobs.deploy_preview.concurrency.group,
+  );
 });
 
 NodeTest.test("an unguarded Node script from the PR checkout fails", () => {

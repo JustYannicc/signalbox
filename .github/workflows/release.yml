@@ -19,12 +19,12 @@ on:
         required: false
         type: string
 
-# Serialize nightlies (scheduled and manual) so overlapping runs cannot build
-# the same commit twice or publish out of order. Stable tag releases get their
-# own group so a nightly never blocks them. Running publishers are never
+# Serialize nightlies so overlapping runs cannot build the same commit twice or
+# publish out of order. Stable releases get their own group so a nightly never
+# blocks them. Running publishers are never
 # canceled, and queue: max keeps every pending run instead of the default
-# newest-wins single slot, so a queued stable tag can never be silently
-# dropped. Automatic nightlies recheck the release gap after leaving the queue.
+# newest-wins single slot, so a queued stable release can never be silently
+# dropped.
 concurrency:
   group: release-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
   cancel-in-progress: false
@@ -38,10 +38,10 @@ permissions:
   id-token: none
 
 jobs:
-  # Picks the commit every later job builds. Nightlies and tag pushes build the
+  # Picks the commit every later job builds. Nightlies and previews build the
   # triggering commit. Manual stable releases build the commit of the latest
   # published nightly, so stable only ever ships a build that nightly users
-  # have already run. Scheduled runs also decide here whether a nightly is due.
+  # have already run.
   resolve_commit:
     name: Resolve release commit
     if: github.ref == 'refs/heads/main'
