@@ -21,9 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      # Cancels a preview deploy that is still running.
+      # Waits for a deploy or a destroy of the same preview (cloud-preview.yml). Cancel a deploy
+      # that is still running by hand if this shouldn't wait for it.
       group: cloud-pr-${{ inputs.pr_number }}
-      cancel-in-progress: true
+      cancel-in-progress: false
+      queue: max
     environment:
       name: cloud-preview
     permissions:
