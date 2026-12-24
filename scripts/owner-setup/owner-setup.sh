@@ -152,16 +152,18 @@ write_env() {
 
 # set_secret NAME VALUE sets a GitHub Actions repo secret via gh. Falls back
 # to a warning (and records it) if gh is unavailable or unauthenticated.
+# With SECRET_ENV set it goes to that GitHub environment instead of the repository.
 set_secret() {
   local name="$1" value="$2"
+  local -a target=(${SECRET_ENV:+--env "$SECRET_ENV"})
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    if printf '%s' "$value" | gh secret set "$name" >/dev/null 2>&1; then
+    if printf '%s' "$value" | gh secret set "$name" ${target[@]+"${target[@]}"} >/dev/null 2>&1; then
       WRITTEN_SECRET+=("$name")
       printf '  %s✓ set%s GitHub secret %s\n' "$GREEN" "$RESET" "$name"
       return
     fi
   fi
-  SKIPPED+=("GitHub secret $name (set it manually: gh secret set $name)")
+  SKIPPED+=("GitHub secret $name (set it manually: gh secret set $name${SECRET_ENV:+ --env $SECRET_ENV})")
   warn "skipped GitHub secret $name: gh not ready; set it later"
 }
 
@@ -339,9 +341,12 @@ step "Team Keys → + → Name: Signalbox agents, Access: Admin → Generate."
 step "Download API Key (Apple allows exactly one download)."
 ask APPLE_API_ISSUER "Issuer ID (above the key list):"
 ask_key_id APPLE_API_KEY_ID "Key ID of the new key:"
+# This key signs and notarizes releases, so it goes where only main may use it.
+SECRET_ENV=desktop-signing
 set_secret APPLE_API_ISSUER "$APPLE_API_ISSUER"
 set_secret APPLE_API_KEY_ID "$APPLE_API_KEY_ID"
 secret_from_download APPLE_API_KEY "AuthKey_${APPLE_API_KEY_ID}.p8"
+SECRET_ENV=
 
 stage "Push notification key"
 note "The App Store Connect API can't create this one."

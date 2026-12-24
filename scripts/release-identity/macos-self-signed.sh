@@ -2,8 +2,9 @@
 #
 # Creates the self-signed code signing identity that macOS desktop builds use
 # when no Apple Developer ID is configured, proves it, and stores it as the
-# GitHub secrets MACOS_SELF_SIGNED_P12 (base64 .p12) and
-# MACOS_SELF_SIGNED_P12_PASSWORD. Nothing secret is printed or kept on disk.
+# secrets MACOS_SELF_SIGNED_P12 (base64 .p12) and MACOS_SELF_SIGNED_P12_PASSWORD
+# of the GitHub environment desktop-signing, which only main may use. Nothing
+# secret is printed or kept on disk.
 #
 # Squirrel.Mac only installs an update whose designated requirement matches the
 # running app. Ad hoc signatures differ on every build; this certificate gives a
@@ -18,6 +19,7 @@
 set -euo pipefail
 
 REPO="${GH_REPO:-JustYannicc/signalbox}"
+ENVIRONMENT="desktop-signing"
 COMMON_NAME="Signalbox Self-Signed Code Signing"
 IDENTIFIER="com.justyannicc.signalbox"
 
@@ -27,7 +29,7 @@ case "${1:-}" in
   *) echo "Usage: $0 [--rotate]" >&2; exit 2 ;;
 esac
 
-if ! $rotate && grep -qx MACOS_SELF_SIGNED_P12 <<<"$(gh secret list -R "$REPO" --json name -q '.[].name')"; then
+if ! $rotate && grep -qx MACOS_SELF_SIGNED_P12 <<<"$(gh secret list -R "$REPO" --env "$ENVIRONMENT" --json name -q '.[].name')"; then
   echo "MACOS_SELF_SIGNED_P12 already exists in $REPO. Rotating breaks in-app updates for"
   echo "existing installs (they must install the next build by hand). Re-run with --rotate to replace it."
   exit 1
@@ -90,6 +92,6 @@ codesign --verify -R="$requirement" "$work/second"
 echo "Designated requirement (identical across builds): $requirement"
 
 # Password first: if the .p12 write then fails on a first run, nothing blocks a plain re-run.
-printf '%s' "$P12_PASSWORD" | gh secret set MACOS_SELF_SIGNED_P12_PASSWORD -R "$REPO"
-base64 -i "$work/identity.p12" | gh secret set MACOS_SELF_SIGNED_P12 -R "$REPO"
-echo "Stored MACOS_SELF_SIGNED_P12 and MACOS_SELF_SIGNED_P12_PASSWORD in $REPO."
+printf '%s' "$P12_PASSWORD" | gh secret set MACOS_SELF_SIGNED_P12_PASSWORD -R "$REPO" --env "$ENVIRONMENT"
+base64 -i "$work/identity.p12" | gh secret set MACOS_SELF_SIGNED_P12 -R "$REPO" --env "$ENVIRONMENT"
+echo "Stored MACOS_SELF_SIGNED_P12 and MACOS_SELF_SIGNED_P12_PASSWORD in $REPO's environment $ENVIRONMENT."

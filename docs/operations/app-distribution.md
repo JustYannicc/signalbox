@@ -17,8 +17,8 @@ reject every update; a fixed certificate gives the same requirement each time:
 identifier "com.justyannicc.signalbox" and certificate leaf = H"…"
 ```
 
-- The identity lives in the GitHub secrets `MACOS_SELF_SIGNED_P12` (base64
-  `.p12`) and `MACOS_SELF_SIGNED_P12_PASSWORD`.
+- `MACOS_SELF_SIGNED_P12` (base64 `.p12`) and `MACOS_SELF_SIGNED_P12_PASSWORD`
+  belong in the GitHub environment `desktop-signing`, which only `main` may use.
   `scripts/release-identity/macos-self-signed.sh` created them, after signing
   two different binaries and checking that one satisfies the other's
   requirement. It refuses to replace them without `--rotate`.
@@ -37,11 +37,11 @@ identifier "com.justyannicc.signalbox" and certificate leaf = H"…"
 iOS ships through TestFlight internal testing, which needs the paid Apple
 Developer Program but no App Review. The `apple` section enrolls, then stores:
 
-| Value                                                   | Where           | Used for                                                                  |
-| ------------------------------------------------------- | --------------- | ------------------------------------------------------------------------- |
-| `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | GitHub secrets  | App Store Connect API (Admin): bundle ids, signing, testers, notarization |
-| `APNS_PRIVATE_KEY`, `APNS_KEY_ID`                       | GitHub secrets  | Push delivery, with `APPLE_TEAM_ID`                                       |
-| `APPLE_TEAM_ID`                                         | GitHub variable | `appleTeamId` in `apps/mobile/app.config.ts`, APNs team                   |
+| Value                                                   | Where                                | Used for                                                                  |
+| ------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------- |
+| `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | GitHub environment `desktop-signing` | App Store Connect API (Admin): bundle ids, signing, testers, notarization |
+| `APNS_PRIVATE_KEY`, `APNS_KEY_ID`                       | GitHub secrets                       | Push delivery, with `APPLE_TEAM_ID`                                       |
+| `APPLE_TEAM_ID`                                         | GitHub variable                      | `appleTeamId` in `apps/mobile/app.config.ts`, APNs team                   |
 
 It also has the owner create the App ID and the App Store Connect app record:
 Apple's API can't create app records, and the record needs the bundle id first.
