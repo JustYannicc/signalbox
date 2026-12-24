@@ -1,9 +1,18 @@
 # Measures V8 and Durable Object limits against an isolated Alchemy probe.
 name: Isolate limits probe
 
+# By hand from main only: both jobs deploy with a Cloudflare key, which no branch may use.
 on:
   workflow_dispatch:
     inputs:
+      probe:
+        description: The pristine R4 control, or main's own probe
+        required: true
+        type: choice
+        default: pristine-r4-profile
+        options:
+          - pristine-r4-profile
+          - isolate-probe
       releaseTag:
         description: Frozen pristine R4 control archive
         required: true
@@ -11,15 +20,9 @@ on:
         default: probe-1057-r4-5459d40b
         options:
           - probe-1057-r4-5459d40b
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - .github/workflows/isolate-probe.yml
-      - apps/cloud/infra/isolateProbe/**
 
 permissions:
   contents: read
-  pull-requests: read
 
 env:
   ALCHEMY_TELEMETRY_DISABLED: "1"
@@ -28,15 +31,15 @@ env:
 jobs:
   isolate-probe:
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.user.login == github.repository_owner &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      inputs.probe == 'isolate-probe' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
       name: cloud-preview
     concurrency:
-      group: isolate-probe-pr-${{ github.event.pull_request.number }}
+      group: isolate-probe-${{ github.ref }}
       cancel-in-progress: false
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -96,7 +99,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: isolate-probe-pr-${{ github.event.pull_request.number }}
+          name: isolate-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/isolate-local.json
             ${{ runner.temp }}/deployed.json
@@ -105,7 +108,7 @@ jobs:
 
   pristine-r4-profile:
     if: >-
-      github.event_name == 'workflow_dispatch' &&
+      inputs.probe == 'pristine-r4-profile' &&
       github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner
     runs-on: ubuntu-latest

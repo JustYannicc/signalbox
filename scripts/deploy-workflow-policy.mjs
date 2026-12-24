@@ -22,7 +22,13 @@ function checkoutInputs(step) {
 }
 
 function isPullRequestHead(ref) {
-  return typeof ref === "string" && ref.trim() === "${{ github.event.pull_request.head.sha }}";
+  return (
+    typeof ref === "string" &&
+    [
+      "${{ github.event.pull_request.head.sha }}",
+      "${{ needs.pull_request.outputs.head_sha }}",
+    ].includes(ref.trim())
+  );
 }
 
 function isDefaultBranch(ref) {
@@ -174,6 +180,6 @@ export function assertDeployWorkflowPolicy(source, repoRoot = root) {
   if (problems.length > 0) throw new Error(problems.join("\n"));
 }
 
-export function currentDeployWorkflow(repoRoot = root) {
-  return NodeFS.readFileSync(NodePath.join(repoRoot, ".github/workflows/deploy-cloud.yml"), "utf8");
+export function currentWorkflow(name, repoRoot = root) {
+  return NodeFS.readFileSync(NodePath.join(repoRoot, ".github/workflows", name), "utf8");
 }

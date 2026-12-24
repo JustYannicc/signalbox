@@ -274,9 +274,6 @@ jobs:
       - name: Test preview Worker domain verification
         run: node --test .github/scripts/cloudflare-preview-domains.test.cjs
 
-      - name: Test preview deploy cancellation
-        run: node --test .github/scripts/cancel-preview-deploys.test.cjs
-
       # Use Node directly so workflow and infra-only changes still exercise these checks without Vitest discovery.
       - name: Check deploy workflow script sources
         run: node --test scripts/deploy-workflow-policy.tests.mjs scripts/deploy-plan.tests.mjs
@@ -636,14 +633,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout
+      # The check holds a secret, so its code comes from main. The commit under check is only read.
+      - name: Checkout main's copy of the check
         uses: actions/checkout@v6
         with:
+          ref: main
+          persist-credentials: false
           fetch-depth: 0
           filter: blob:none
           sparse-checkout: |
             scripts/personal-data
             scripts/boundaries
+
+      # HEAD moves to the commit under check while the files stay main's. Only the allowlist, which is
+      # data, comes from the commit, so a change can still add its own false positives.
+      - name: Point the check at this commit without checking it out
+        run: |
+          git fetch --no-tags --filter=blob:none origin "$GITHUB_SHA"
+          git update-ref --no-deref HEAD "$GITHUB_SHA"
+          git show HEAD:scripts/personal-data/allowlist.txt > scripts/personal-data/allowlist.txt
 
       - name: Fetch upstream
         run: git fetch --no-tags --filter=blob:none https://github.com/pingdotgg/t3code main
