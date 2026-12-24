@@ -32,10 +32,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Shares production's deploy lock, and each preview's own.
+    # Shares production's deploy lock, and each preview's (cloud-preview.yml).
     concurrency:
       group: cloud-${{ inputs.stage }}
       cancel-in-progress: false
+      queue: max
     environment:
       name: ${{ inputs.stage == 'production' && 'cloud-production' || 'cloud-preview' }}
     env:

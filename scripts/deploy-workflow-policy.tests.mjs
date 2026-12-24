@@ -64,6 +64,19 @@ NodeTest.test("a preview runs from main and can't write main's caches", () => {
   NodeAssert.equal(jobs.deploy_preview["cache-mode"], "read");
 });
 
+NodeTest.test("a preview's deploy, deletion and destruction queue behind one lock", () => {
+  const lock = (name, job) => parseDocument(currentWorkflow(name)).toJS().jobs[job].concurrency;
+  const waits = { "cancel-in-progress": false, queue: "max" };
+  const group = "cloud-pr-${{ inputs.pr_number }}";
+  NodeAssert.deepEqual(lock("cloud-preview.yml", "deploy_preview"), { group, ...waits });
+  NodeAssert.deepEqual(lock("delete-cloud-preview.yml", "delete_preview"), { group, ...waits });
+  // Its stage is `pr-<number>`, so this is the same group.
+  NodeAssert.deepEqual(lock("destroy-cloud-stage.yml", "destroy"), {
+    group: "cloud-${{ inputs.stage }}",
+    ...waits,
+  });
+});
+
 NodeTest.test("an unguarded Node script from the PR checkout fails", () => {
   const workflow = fixture(`      - name: Release event
         working-directory: apps/cloud

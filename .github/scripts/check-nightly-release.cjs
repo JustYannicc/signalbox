@@ -31,7 +31,7 @@ async function assertReleaseSource({ github, context, releaseChannel }) {
   const defaultBranch = repositoryDefaultBranch(context);
   if (context.eventName === "workflow_dispatch" && context.ref !== `refs/heads/${defaultBranch}`) {
     throw new Error(
-      `${releaseChannel} releases must be dispatched from ${defaultBranch}; selected ${context.ref}. Use the preview channel for branch builds.`,
+      `${releaseChannel} releases must be dispatched from ${defaultBranch}; selected ${context.ref}.`,
     );
   }
 
